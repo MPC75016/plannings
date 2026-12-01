@@ -78,7 +78,7 @@ ul.ed{list-style:none;margin:0 0 10px;padding:0}ul.ed li{display:flex;gap:8px;pa
 @media(prefers-reduced-motion:no-preference){.md{animation:up .18s ease-out}@keyframes up{from{transform:translateY(12px);opacity:0}}}
 </style></head><body>
 <header class="top band"><div class="wrap">
-<p class="brand">Mady Proclean · Plannings des agents</p>
+<p class="brand">Mady Proclean · Plannings des agents <span id="who"></span> <button id="lout" class="nav" style="width:auto;height:32px;padding:0 12px;border-radius:99px;font-size:14px;display:inline-grid">Se déconnecter</button></p>
 <div class="mrow"><button class="nav" id="prev" aria-label="Mois précédent">‹</button><h1 id="mt"></h1><button class="nav" id="next" aria-label="Mois suivant">›</button></div>
 <p id="sub"></p>
 <nav class="tabs" role="tablist"><button class="tab" data-tab="planning" role="tab">Planning du mois</button><button class="tab" data-tab="rules" role="tab">Prestations récurrentes</button><button class="tab" data-tab="setup" role="tab">Agents, sites et prestations</button></nav>
@@ -86,6 +86,9 @@ ul.ed{list-style:none;margin:0 0 10px;padding:0}ul.ed li{display:flex;gap:8px;pa
 <main class="band"><div class="wrap" id="app"></div><p class="st wrap" id="st"></p></main>
 <div class="ov" id="ov" hidden><div class="md" id="md" role="dialog" aria-modal="true"></div></div>
 <div id="toast" hidden></div>
+<div class="ov" id="login" hidden style="background:var(--main)"><form class="md fm" id="lform" style="max-width:420px"><h2>Plannings MADY PROCLEAN</h2><p style="margin:0">Accès réservé. Connectez-vous avec votre compte administrateur.</p>
+<label>E-mail<input id="lmail" type="email" autocomplete="username" required></label><label>Mot de passe<input id="lpass" type="password" autocomplete="current-password" required></label>
+<p id="lerr" style="color:var(--bad);margin:0;font-weight:600" role="alert"></p><button class="b" id="lbtn">Se connecter</button></form></div>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -109,15 +112,20 @@ function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeou
 function lsGet(p){try{return JSON.parse(localStorage.getItem('pl:'+p))}catch(e){return null}}
 /* ---- Supabase ---- */
 const SB='https://okdxjoiknlaysqcynrbv.supabase.co',SBK='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9rZHhqb2lrbmxheXNxY3lucmJ2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwMTkzMDIsImV4cCI6MjExMTU5NTMwMn0.0La-TwUE1cgeXtDIKdP4vILwON56PFWL9iLXMch6vSI';
-const SBH={apikey:SBK,Authorization:'Bearer '+SBK,'Content-Type':'application/json'};
+let session=null;try{session=JSON.parse(localStorage.getItem('pl:session'))}catch(e){}
+async function auth(body,grant){const r=await fetch(`${SB}/auth/v1/token?grant_type=${grant}`,{method:'POST',headers:{apikey:SBK,'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok)throw j;
+  session={a:j.access_token,r:j.refresh_token,exp:Date.now()+(j.expires_in||3600)*1000-60000,email:j.user?.email||session?.email||''};try{localStorage.setItem('pl:session',JSON.stringify(session))}catch(e){}return session}
+async function hdr(){if(!session)throw{code:'auth'};if(Date.now()>session.exp){try{await auth({refresh_token:session.r},'refresh_token')}catch(e){logout();throw{code:'auth'}}}return{apikey:SBK,Authorization:'Bearer '+session.a,'Content-Type':'application/json'}}
+function logout(){session=null;try{for(const k of Object.keys(localStorage))if(k.startsWith('pl:'))localStorage.removeItem(k)}catch(e){}cfg=norm(null);month=normM(null);dirty.clear();showLogin()}
+function showLogin(msg){$('#login').hidden=false;$('#lerr').textContent=msg||'';setTimeout(()=>$('#lmail').focus(),30)}
 const where=path=>path==='planning/config'?['planning_config','main']:['planning_mois',path.slice(5)];
-async function sbGet(path){const[t,id]=where(path);const r=await fetch(`${SB}/rest/v1/${t}?id=eq.${encodeURIComponent(id)}&select=data`,{headers:SBH});if(!r.ok)throw new Error(r.status);const j=await r.json();return j[0]?j[0].data:null}
-async function sbPut(path,data){const[t,id]=where(path);const r=await fetch(`${SB}/rest/v1/${t}`,{method:'POST',headers:{...SBH,Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({id,data,updated_at:new Date().toISOString()})});if(!r.ok)throw new Error(r.status)}
+async function sbGet(path){const[t,id]=where(path);const r=await fetch(`${SB}/rest/v1/${t}?id=eq.${encodeURIComponent(id)}&select=data`,{headers:await hdr()});if(r.status===401){logout();throw{code:'auth'}}if(!r.ok)throw new Error(r.status);const j=await r.json();return j[0]?j[0].data:null}
+async function sbPut(path,data){const[t,id]=where(path);const r=await fetch(`${SB}/rest/v1/${t}`,{method:'POST',headers:{...await hdr(),Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({id,data,updated_at:new Date().toISOString()})});if(r.status===401){logout();throw{code:'auth'}}if(!r.ok)throw new Error(r.status)}
 const dirty=new Map();
 function setSt(t){const e=document.getElementById('st');if(e)e.textContent=t}
 function persist(path,data){const body=JSON.parse(JSON.stringify(data));try{localStorage.setItem('pl:'+path,JSON.stringify(body))}catch(e){}
   dirty.set(path,body);flush()}
-function flush(){chain=chain.then(async()=>{for(const[path,body]of[...dirty]){try{await sbPut(path,body);if(dirty.get(path)===body)dirty.delete(path)}catch(e){setSt('Hors connexion : modifications gardées sur cet appareil, elles seront envoyées dès le retour de la connexion.');return}}
+function flush(){if(!session)return;chain=chain.then(async()=>{for(const[path,body]of[...dirty]){try{await sbPut(path,body);if(dirty.get(path)===body)dirty.delete(path)}catch(e){setSt('Hors connexion : modifications gardées sur cet appareil, elles seront envoyées dès le retour de la connexion.');return}}
   setSt('Données synchronisées (Supabase) · '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}))})}
 const saveCfg=()=>{persist('planning/config',cfg);render()},saveMonth=()=>{persist('mois/'+ymk(Y,M),month);render()};
 
@@ -229,8 +237,6 @@ function exportAll(){const out={};try{for(let i=0;i<localStorage.length;i++){con
 function importAll(file){const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d['pl:planning/config'])throw 0;
   for(const k in d)if(k.startsWith('pl:'))localStorage.setItem(k,JSON.stringify(d[k]));cfg=norm(d['pl:planning/config']);persist('planning/config',cfg);for(const k in d)if(k.startsWith('pl:mois/'))persist(k.slice(3),d[k]);subMonth();toast('Sauvegarde restaurée.')}catch(e){toast('Fichier de sauvegarde invalide.')}};r.readAsText(file)}
 /* ---- e-mails clients (via Make) ---- */
-const HOOK='https://hook.eu1.make.com/oqh396chtpi1599vrmukp2q35olxk87i';let SENDKEY='';
-fetch(`${SB}/rest/v1/planning_config?id=eq.cle_envoi&select=data`,{headers:SBH}).then(r=>r.json()).then(j=>{SENDKEY=j[0]?.data?.k||''}).catch(()=>{});
 const cap=s=>s[0].toUpperCase()+s.slice(1);
 const mails=s=>String(s?.email||'').split(/[;,\s]+/).map(x=>x.trim()).filter(x=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
 const siteItems=id=>occs().filter(o=>!o.cancel&&o.site===id);
@@ -248,7 +254,7 @@ async function sendMany(ids,b){b.disabled=true;let ok=0;
     try{await sendOne(s,mails(s),false);ok++;month.sent[id]={at:new Date().toISOString(),n:siteItems(id).length};if(r)r.textContent='Envoyé'}
     catch(e){if(r){r.className='res ko';r.textContent=errMsg(e)}}}
   b.textContent=`${ok} e-mail${ok>1?'s':''} envoyé${ok>1?'s':''}`;if(ok){persist('mois/'+ymk(Y,M),month);render()}}
-function openSend(){
+function openSend(){return toast('Les e-mails aux clients s’envoient depuis l’application Claude (même planning).');
   const S=cfg.sites.filter(s=>(!fSite||s.id===fSite)&&siteItems(s.id).length);if(!S.length)return toast('Aucune intervention ce mois-ci.');
   modal(`<h2>Envoyer les dates de passage prévisionnelles</h2><p style="margin:0 0 6px">Chaque client coché reçoit un e-mail depuis contact@madyproclean.com avec ses passages de ${MOIS[M]} ${Y} (sans le nom des agents).</p><div class="fm">${S.map(s=>{const m=mails(s),n=siteItems(s.id).length,st=month.sent[s.id];
     return `<div class="srow"><label><input type="checkbox" name="ss" value="${esc(s.id)}"${m.length&&!st?' checked':''}${m.length?'':' disabled'}><span><b>${esc(s.name)}</b> · ${n} passage${n>1?'s':''}<br><small>${m.length?esc(m.join(', ')):'Aucune adresse : ajoutez-la dans « Agents, sites et prestations »'}${st?' · déjà envoyé le '+esc(fmtAt(st.at)):''}</small><small class="res" data-res="${esc(s.id)}"></small></span></label><button type="button" class="ghost" data-act="prev" data-id="${esc(s.id)}">Aperçu</button></div>`}).join('')}
@@ -355,16 +361,21 @@ $('#prev').onclick=()=>go(-1);$('#next').onclick=()=>go(1);
 
 /* ---- données ---- */
 function busy(){const a=document.activeElement;return !$('#ov').hidden||(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName))}
-async function pull(force){if(dirty.size){flush();return}if(!force&&busy())return;const mp='mois/'+ymk(Y,M);
+async function pull(force){if(!session)return;if(dirty.size){flush();return}if(!force&&busy())return;const mp='mois/'+ymk(Y,M);
   try{const[c,m]=await Promise.all([sbGet('planning/config'),sbGet(mp)]);let ch=false;
     if(c&&JSON.stringify(c)!==JSON.stringify(cfg)){cfg=norm(c);ch=true;try{localStorage.setItem('pl:planning/config',JSON.stringify(c))}catch(e){}}
     const nm2=normM(m);if(JSON.stringify(nm2)!==JSON.stringify(month)&&mp==='mois/'+ymk(Y,M)){month=nm2;ch=true;try{localStorage.setItem('pl:'+mp,JSON.stringify(m||{}))}catch(e){}}
     if(ch)render();setSt('Données synchronisées (Supabase) · '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}))}
   catch(e){setSt('Hors connexion : affichage de la dernière version enregistrée sur cet appareil.')}}
 function subMonth(){month=normM(lsGet('mois/'+ymk(Y,M)));render();pull(true)}
-cfg=norm(lsGet('planning/config')||cfg);month=normM(lsGet('mois/'+ymk(Y,M)));render();setSt('Connexion à la base…');pull(true);
+function start(){$('#login').hidden=true;$('#who').textContent=session.email||'';cfg=norm(lsGet('planning/config')||null);month=normM(lsGet('mois/'+ymk(Y,M)));render();setSt('Connexion à la base…');pull(true)}
 setInterval(()=>{if(document.visibilityState==='visible')pull(false)},30000);
 addEventListener('focus',()=>pull(false));addEventListener('online',()=>{flush();pull(false)});
+$('#lform').addEventListener('submit',async e=>{e.preventDefault();const b=$('#lbtn');b.disabled=true;$('#lerr').textContent='';
+  try{await auth({email:$('#lmail').value.trim(),password:$('#lpass').value},'password');$('#lpass').value='';start()}
+  catch(err){$('#lerr').textContent=/invalid/i.test(err?.error_description||err?.msg||err?.error||'')?'E-mail ou mot de passe incorrect.':'Connexion impossible. Vérifiez votre connexion internet.'}finally{b.disabled=false}});
+$('#lout').onclick=()=>logout();
+if(session)start();else showLogin();
 
 }
 </script></body></html>
