@@ -268,7 +268,7 @@ async function sendMany(ids,b){b.disabled=true;let ok=0;
   b.textContent=`${ok} e-mail${ok>1?'s':''} envoyé${ok>1?'s':''}`;if(ok){persist('mois/'+ymk(Y,M),month);render()}}
 function openSend(){
   const S=cfg.sites.filter(s=>(!fSite||s.id===fSite)&&siteItems(s.id).length);if(!S.length)return toast('Aucune intervention ce mois-ci.');
-  modal(`<h2>Envoyer les dates de passage prévisionnelles</h2><p style="margin:0 0 6px">Chaque client coché reçoit un e-mail depuis contact@madyproclean.com avec ses passages de ${MOIS[M]} ${Y} (sans le nom des agents).</p><div class="fm">${S.map(s=>{const m=mails(s),n=siteItems(s.id).length,st=month.sent[s.id];
+  modal(`<h2>Envoyer les dates de passage prévisionnelles</h2><p style="margin:0 0 6px">Chaque client coché reçoit un e-mail depuis contact@madyproclean.com avec ses passages de ${MOIS[M]} ${Y} (sans le nom des agents).</p><div style="display:flex;gap:8px;align-items:center;margin:0 0 6px"><button type="button" class="ghost" data-act="ckall">Tout cocher</button><button type="button" class="ghost" data-act="cknone">Tout décocher</button><span id="ckn" style="font-size:14px"></span></div><div class="fm">${S.map(s=>{const m=mails(s),n=siteItems(s.id).length,st=month.sent[s.id];
     return `<div class="srow"><label><input type="checkbox" name="ss" value="${esc(s.id)}"${m.length&&!st?' checked':''}${m.length?'':' disabled'}><span><b>${esc(s.name)}</b> · ${n} passage${n>1?'s':''}<br><small>${m.length?esc(m.join(', ')):'Aucune adresse : ajoutez-la dans « Agents, sites et prestations »'}${st?' · déjà envoyé le '+esc(fmtAt(st.at)):''}</small><small class="res" data-res="${esc(s.id)}"></small></span></label><button type="button" class="ghost" data-act="prev" data-id="${esc(s.id)}">Aperçu</button></div>`}).join('')}
   <div id="pv"></div><label>Adresse pour un e-mail de test<input id="tm" type="email" value="contact@madyproclean.com"></label>
   <div class="acts"><button class="ghost" data-act="sendtest">Envoyer un test</button><button class="b" data-act="sendall">Envoyer aux clients cochés</button><span class="sp"></span><button class="ghost" data-act="close">Fermer</button></div></div>`)}
@@ -330,6 +330,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act],[data
   if(a==='export')return exportAll();
   if(a==='send')return openSend();
   if(a==='prev'){const s=byId('sites',b.dataset.id);$('#pv').innerHTML=`<h3 style="margin:10px 0 0">Aperçu – ${esc(s.name)}</h3><div class="mail">${mailHtml(s,siteItems(s.id))}</div>`;return $('#pv').scrollIntoView({behavior:'smooth',block:'nearest'})}
+  if(a==='ckall'||a==='cknone'){document.querySelectorAll('input[name=ss]').forEach(c=>{if(!c.disabled)c.checked=a==='ckall'});const n=document.querySelectorAll('input[name=ss]:checked').length;$('#ckn').textContent=n+' client'+(n>1?'s':'')+' coché'+(n>1?'s':'');return}
   if(a==='sendtest'){const to=$('#tm').value.trim(),id=[...document.querySelectorAll('input[name=ss]:checked')][0]?.value||document.querySelector('input[name=ss]')?.value;
     if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to))return toast('Saisissez une adresse de test valide.');
     b.disabled=true;b.textContent='Envoi du test…';sendOne(byId('sites',id),[to],true).then(()=>toast('Test envoyé à '+to+'.'),e=>toast(errMsg(e))).finally(()=>{b.disabled=false;b.textContent='Envoyer un test'});return}
