@@ -78,7 +78,7 @@ ul.ed{list-style:none;margin:0 0 10px;padding:0}ul.ed li{display:flex;gap:8px;pa
 @media(prefers-reduced-motion:no-preference){.md{animation:up .18s ease-out}@keyframes up{from{transform:translateY(12px);opacity:0}}}
 </style></head><body>
 <header class="top band"><div class="wrap">
-<p class="brand">Mady Proclean · Plannings des agents <span id="who"></span> <button id="lout" class="nav" style="width:auto;height:32px;padding:0 12px;border-radius:99px;font-size:14px;display:inline-grid">Se déconnecter</button></p>
+<p class="brand">Mady Proclean · Plannings des agents <span id="who"></span> <button id="lport" class="nav" style="width:auto;height:32px;padding:0 12px;border-radius:99px;font-size:14px;display:inline-grid">Portail</button> <button id="lout" class="nav" style="width:auto;height:32px;padding:0 12px;border-radius:99px;font-size:14px;display:inline-grid">Se déconnecter</button></p>
 <div class="mrow"><button class="nav" id="prev" aria-label="Mois précédent">‹</button><h1 id="mt"></h1><button class="nav" id="next" aria-label="Mois suivant">›</button></div>
 <p id="sub"></p>
 <nav class="tabs" role="tablist"><button class="tab" data-tab="planning" role="tab">Planning du mois</button><button class="tab" data-tab="rules" role="tab">Prestations récurrentes</button><button class="tab" data-tab="setup" role="tab">Agents, sites et prestations</button></nav>
@@ -86,9 +86,9 @@ ul.ed{list-style:none;margin:0 0 10px;padding:0}ul.ed li{display:flex;gap:8px;pa
 <main class="band"><div class="wrap" id="app"></div><p class="st wrap" id="st"></p></main>
 <div class="ov" id="ov" hidden><div class="md" id="md" role="dialog" aria-modal="true"></div></div>
 <div id="toast" hidden></div>
-<div class="ov" id="login" hidden style="background:var(--main)"><form class="md fm" id="lform" style="max-width:420px"><h2>Plannings MADY PROCLEAN</h2><p style="margin:0">Accès réservé. Connectez-vous avec votre compte administrateur.</p>
-<label>E-mail<input id="lmail" type="email" autocomplete="username" required></label><label>Mot de passe<input id="lpass" type="password" autocomplete="current-password" required></label>
-<p id="lerr" style="color:var(--bad);margin:0;font-weight:600" role="alert"></p><button class="b" id="lbtn">Se connecter</button></form></div>
+<div class="ov" id="login" hidden style="background:var(--main)"><form class="md fm" id="lform" style="max-width:420px"><h2>Plannings MADY PROCLEAN</h2><p style="margin:0" id="lmsg">Accès réservé. La connexion se fait une seule fois, sur le portail MADY PROCLEAN.</p>
+<p id="lerr" style="color:var(--bad);margin:0;font-weight:600" role="alert"></p><button class="b" id="lbtn">Se connecter via le portail</button></form></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -112,12 +112,23 @@ function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeou
 function lsGet(p){try{return JSON.parse(localStorage.getItem('pl:'+p))}catch(e){return null}}
 /* ---- Supabase ---- */
 const SB='https://okdxjoiknlaysqcynrbv.supabase.co',SBK='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9rZHhqb2lrbmxheXNxY3lucmJ2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwMTkzMDIsImV4cCI6MjExMTU5NTMwMn0.0La-TwUE1cgeXtDIKdP4vILwON56PFWL9iLXMch6vSI';
-let session=null;try{session=JSON.parse(localStorage.getItem('pl:session'))}catch(e){}
-async function auth(body,grant){const r=await fetch(`${SB}/auth/v1/token?grant_type=${grant}`,{method:'POST',headers:{apikey:SBK,'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok)throw j;
-  session={a:j.access_token,r:j.refresh_token,exp:Date.now()+(j.expires_in||3600)*1000-60000,email:j.user?.email||session?.email||''};try{localStorage.setItem('pl:session',JSON.stringify(session))}catch(e){}return session}
-async function hdr(){if(!session)throw{code:'auth'};if(Date.now()>session.exp){try{await auth({refresh_token:session.r},'refresh_token')}catch(e){logout();throw{code:'auth'}}}return{apikey:SBK,Authorization:'Bearer '+session.a,'Content-Type':'application/json'}}
-function logout(){session=null;try{for(const k of Object.keys(localStorage))if(k.startsWith('pl:'))localStorage.removeItem(k)}catch(e){}cfg=norm(null);month=normM(null);dirty.clear();showLogin()}
-function showLogin(msg){$('#login').hidden=false;$('#lerr').textContent=msg||'';setTimeout(()=>$('#lmail').focus(),30)}
+/* Connexion unique : session partagée avec le portail (clé « mpcAuth » sur mpc75016.github.io) */
+const PORTAIL='https://mpc75016.github.io/portail/',INACT_MIN=30;
+const sb=window.supabase?window.supabase.createClient(SB,SBK,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storageKey:'mpcAuth'}}):null;
+let session=null;
+const toPortal=()=>{location.href=PORTAIL+'?retour='+encodeURIComponent(location.href.split('#')[0])};
+async function hdr(){const{data}=sb?await sb.auth.getSession():{data:{}};const s=data&&data.session;if(!s){session=null;showLogin('Session expirée : reconnectez-vous via le portail.');throw{code:'auth'}}
+  session={a:s.access_token,email:s.user.email,id:s.user.id};return{apikey:SBK,Authorization:'Bearer '+s.access_token,'Content-Type':'application/json'}}
+function clearLocal(){try{for(const k of Object.keys(localStorage))if(k.startsWith('pl:'))localStorage.removeItem(k)}catch(e){}}
+function logout(){session=null;clearLocal();cfg=norm(null);month=normM(null);dirty.clear();if(sb)sb.auth.signOut({scope:'local'}).finally(()=>location.href=PORTAIL);else location.href=PORTAIL}
+function showLogin(msg){$('#login').hidden=false;$('#lerr').textContent=msg||''}
+let lastMark=0;const marque=()=>{const n=Date.now();if(n-lastMark<10000)return;lastMark=n;try{localStorage.setItem('mpcActivite',String(n))}catch(e){}};
+const inactif=()=>{let t=0;try{t=+localStorage.getItem('mpcActivite')||0}catch(e){}return t&&Date.now()-t>INACT_MIN*60000};
+['click','keydown','touchstart','scroll','pointermove'].forEach(ev=>addEventListener(ev,marque,{passive:true,capture:true}));
+setInterval(()=>{if(session&&inactif()&&sb)sb.auth.signOut({scope:'local'})},60000);
+if(sb)sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'&&session){session=null;clearLocal();showLogin('Vous avez été déconnecté(e).')}});
+async function acces(){try{const r=await fetch(`${SB}/rest/v1/portail_profils?user_id=eq.${session.id}&select=role,applis,actif`,{headers:await hdr()});if(!r.ok)return true;const p=(await r.json())[0];
+  return !!p&&p.actif&&(p.role==='direction'||(p.applis||[]).includes('planning'))}catch(e){return true}}
 const where=path=>path==='planning/config'?['planning_config','main']:['planning_mois',path.slice(5)];
 async function sbGet(path){const[t,id]=where(path);const r=await fetch(`${SB}/rest/v1/${t}?id=eq.${encodeURIComponent(id)}&select=data`,{headers:await hdr()});if(r.status===401){logout();throw{code:'auth'}}if(!r.ok)throw new Error(r.status);const j=await r.json();return j[0]?j[0].data:null}
 async function sbPut(path,data){const[t,id]=where(path);const r=await fetch(`${SB}/rest/v1/${t}`,{method:'POST',headers:{...await hdr(),Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({id,data,updated_at:new Date().toISOString()})});if(r.status===401){logout();throw{code:'auth'}}if(!r.ok)throw new Error(r.status)}
@@ -371,11 +382,15 @@ function subMonth(){month=normM(lsGet('mois/'+ymk(Y,M)));render();pull(true)}
 function start(){$('#login').hidden=true;$('#who').textContent=session.email||'';cfg=norm(lsGet('planning/config')||null);month=normM(lsGet('mois/'+ymk(Y,M)));render();setSt('Connexion à la base…');pull(true)}
 setInterval(()=>{if(document.visibilityState==='visible')pull(false)},30000);
 addEventListener('focus',()=>pull(false));addEventListener('online',()=>{flush();pull(false)});
-$('#lform').addEventListener('submit',async e=>{e.preventDefault();const b=$('#lbtn');b.disabled=true;$('#lerr').textContent='';
-  try{await auth({email:$('#lmail').value.trim(),password:$('#lpass').value},'password');$('#lpass').value='';start()}
-  catch(err){$('#lerr').textContent=/invalid/i.test(err?.error_description||err?.msg||err?.error||'')?'E-mail ou mot de passe incorrect.':'Connexion impossible. Vérifiez votre connexion internet.'}finally{b.disabled=false}});
-$('#lout').onclick=()=>logout();
-if(session)start();else showLogin();
+$('#lform').addEventListener('submit',e=>{e.preventDefault();toPortal()});
+$('#lout').onclick=()=>logout();$('#lport').onclick=()=>location.href=PORTAIL;
+(async()=>{if(!sb){showLogin('Module de connexion non chargé : vérifiez la connexion internet puis rechargez la page.');return}
+  const{data}=await sb.auth.getSession();let s=data&&data.session;
+  if(s&&inactif()){await sb.auth.signOut({scope:'local'});s=null}
+  if(!s){if(navigator.onLine)toPortal();else showLogin('Connexion internet nécessaire pour se connecter via le portail.');return}
+  session={a:s.access_token,email:s.user.email,id:s.user.id};marque();
+  if(!(await acces())){$('#lmsg').textContent="Votre compte n'a pas accès aux plannings. Demandez à la direction de l'ajouter dans le portail.";showLogin();$('#lbtn').textContent='Retour au portail';$('#lform').onsubmit=e=>{e.preventDefault();location.href=PORTAIL};return}
+  start()})();
 
 }
 </script></body></html>
