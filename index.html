@@ -33,6 +33,8 @@ button.ghost[aria-pressed=true]{background:var(--ink);color:var(--bg);border-col
 button.danger{background:var(--bad)}
 select,input{font:inherit;font-size:16px;min-height:44px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 input[type=color]{padding:2px;width:52px}input[type=checkbox]{min-height:0;width:20px;height:20px}
+.msel{position:relative}.msel>summary{list-style:none;cursor:pointer;min-height:44px;display:flex;align-items:center;padding:0 34px 0 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);white-space:nowrap;position:relative}.msel>summary::-webkit-details-marker{display:none}.msel>summary::after{content:"";position:absolute;right:13px;top:50%;width:7px;height:7px;border:solid var(--mut);border-width:0 2px 2px 0;transform:translateY(-70%) rotate(45deg)}
+.mpop{position:absolute;z-index:5;top:calc(100% + 4px);left:0;min-width:250px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px;box-shadow:0 10px 30px rgba(0,0,0,.15)}.mpop label{display:flex;gap:10px;align-items:center;padding:9px 8px;border-radius:8px;cursor:pointer}.mpop label:hover{background:color-mix(in srgb,var(--main2) 10%,transparent)}.mpop i{width:12px;height:12px;border-radius:3px;background:var(--c)}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;color:var(--mut)}.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--c);margin-right:6px;vertical-align:-1px}
 .pills{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}
 .info{background:light-dark(#e3f1f8,#12303f);border-radius:12px;padding:10px 14px;margin:0 0 14px;font-size:15px}
@@ -78,7 +80,7 @@ ul.ed{list-style:none;margin:0 0 10px;padding:0}ul.ed li{display:flex;gap:8px;pa
 @media(prefers-reduced-motion:no-preference){.md{animation:up .18s ease-out}@keyframes up{from{transform:translateY(12px);opacity:0}}}
 </style></head><body>
 <header class="top band"><div class="wrap">
-<p class="brand">Mady Proclean · Plannings des agents <span id="who"></span> <button id="lport" class="nav" style="width:auto;height:32px;padding:0 12px;border-radius:99px;font-size:14px;display:inline-grid">Portail</button> <button id="lout" class="nav" style="width:auto;height:32px;padding:0 12px;border-radius:99px;font-size:14px;display:inline-grid">Se déconnecter</button></p>
+<p class="brand">Mady Proclean · Plannings des agents <span id="who"></span> <button id="lout" class="nav" style="width:auto;height:32px;padding:0 12px;border-radius:99px;font-size:14px;display:inline-grid">Se déconnecter</button></p>
 <div class="mrow"><button class="nav" id="prev" aria-label="Mois précédent">‹</button><h1 id="mt"></h1><button class="nav" id="next" aria-label="Mois suivant">›</button></div>
 <p id="sub"></p>
 <nav class="tabs" role="tablist"><button class="tab" data-tab="planning" role="tab">Planning du mois</button><button class="tab" data-tab="rules" role="tab">Prestations récurrentes</button><button class="tab" data-tab="setup" role="tab">Agents, sites et prestations</button></nav>
@@ -86,9 +88,9 @@ ul.ed{list-style:none;margin:0 0 10px;padding:0}ul.ed li{display:flex;gap:8px;pa
 <main class="band"><div class="wrap" id="app"></div><p class="st wrap" id="st"></p></main>
 <div class="ov" id="ov" hidden><div class="md" id="md" role="dialog" aria-modal="true"></div></div>
 <div id="toast" hidden></div>
-<div class="ov" id="login" hidden style="background:var(--main)"><form class="md fm" id="lform" style="max-width:420px"><h2>Plannings MADY PROCLEAN</h2><p style="margin:0" id="lmsg">Accès réservé. La connexion se fait une seule fois, sur le portail MADY PROCLEAN.</p>
-<p id="lerr" style="color:var(--bad);margin:0;font-weight:600" role="alert"></p><button class="b" id="lbtn">Se connecter via le portail</button></form></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<div class="ov" id="login" hidden style="background:var(--main)"><form class="md fm" id="lform" style="max-width:420px"><h2>Plannings MADY PROCLEAN</h2><p style="margin:0">Accès réservé. Connectez-vous avec votre compte administrateur.</p>
+<label>E-mail<input id="lmail" type="email" autocomplete="username" required></label><label>Mot de passe<input id="lpass" type="password" autocomplete="current-password" required></label>
+<p id="lerr" style="color:var(--bad);margin:0;font-weight:600" role="alert"></p><button class="b" id="lbtn">Se connecter</button></form></div>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -104,31 +106,25 @@ const span=(a,b)=>a?(b?`${hh(a)}–${hh(b)}`:hh(a)):'';
 const DEF_TYPES=[{id:'vitres',name:'Nettoyage vitres',color:'#2b8cc4'},{id:'moquette',name:'Nettoyage moquette',color:'#c7772d'}];
 let cfg={agents:[],sites:[],types:DEF_TYPES.slice(),rules:[]},month={ov:{},extras:[],sent:{}};
 const now=new Date();let Y=now.getFullYear(),M=now.getMonth(),TODAY=ds(Y,M,now.getDate());
-let fSite='',dlNs=null,mcpNs=null,selDay='',tab='planning',view='cal',fAgent='',db=null,unsubM=null,chain=Promise.resolve(),readOnly=false;
+let fSite='',fTypes=[],ftOpen=false,dlNs=null,mcpNs=null,selDay='',tab='planning',view='cal',fAgent='',db=null,unsubM=null,chain=Promise.resolve(),readOnly=false;
 const norm=d=>{const c=JSON.parse(JSON.stringify(d||{}));return{agents:c.agents||[],sites:c.sites||[],types:c.types&&c.types.length?c.types:DEF_TYPES.slice(),rules:c.rules||[]}};
 const normM=d=>{const c=JSON.parse(JSON.stringify(d||{}));return{ov:c.ov||{},extras:c.extras||[],sent:c.sent||{}}};
 const byId=(k,id)=>cfg[k].find(x=>x.id===id),nm=(k,id)=>byId(k,id)?.name||'—';
+const agsOf=x=>Array.isArray(x&&x.agents)&&x.agents.length?x.agents:(x&&x.agent?[x.agent]:[]);
+const anames=l=>l.length?l.map(id=>nm('agents',id)).join(', '):'—';
+const sameSet=(a,b)=>a.length===b.length&&a.every(x=>b.includes(x));
+const agentPick=(nmv,sel)=>`<div class="days" role="group" aria-label="Agents">${cfg.agents.map(a=>`<label><input type="checkbox" name="${nmv}" value="${esc(a.id)}"${sel.includes(a.id)?' checked':''}>${esc(a.name)}</label>`).join('')}</div>`;
+const picked=nmv=>[...document.querySelectorAll(`input[name=${nmv}]:checked`)].map(c=>c.value);
 function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,3200)}
 function lsGet(p){try{return JSON.parse(localStorage.getItem('pl:'+p))}catch(e){return null}}
 /* ---- Supabase ---- */
 const SB='https://okdxjoiknlaysqcynrbv.supabase.co',SBK='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9rZHhqb2lrbmxheXNxY3lucmJ2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwMTkzMDIsImV4cCI6MjExMTU5NTMwMn0.0La-TwUE1cgeXtDIKdP4vILwON56PFWL9iLXMch6vSI';
-/* Connexion unique : session partagée avec le portail (clé « mpcAuth » sur mpc75016.github.io) */
-const PORTAIL='https://mpc75016.github.io/portail/',INACT_MIN=30;
-const sb=window.supabase?window.supabase.createClient(SB,SBK,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storageKey:'mpcAuth'}}):null;
-let session=null;
-const toPortal=()=>{location.href=PORTAIL+'?retour='+encodeURIComponent(location.href.split('#')[0])};
-async function hdr(){const{data}=sb?await sb.auth.getSession():{data:{}};const s=data&&data.session;if(!s){session=null;showLogin('Session expirée : reconnectez-vous via le portail.');throw{code:'auth'}}
-  session={a:s.access_token,email:s.user.email,id:s.user.id};return{apikey:SBK,Authorization:'Bearer '+s.access_token,'Content-Type':'application/json'}}
-function clearLocal(){try{for(const k of Object.keys(localStorage))if(k.startsWith('pl:'))localStorage.removeItem(k)}catch(e){}}
-function logout(){session=null;clearLocal();cfg=norm(null);month=normM(null);dirty.clear();if(sb)sb.auth.signOut({scope:'local'}).finally(()=>location.href=PORTAIL);else location.href=PORTAIL}
-function showLogin(msg){$('#login').hidden=false;$('#lerr').textContent=msg||''}
-let lastMark=0;const marque=()=>{const n=Date.now();if(n-lastMark<10000)return;lastMark=n;try{localStorage.setItem('mpcActivite',String(n))}catch(e){}};
-const inactif=()=>{let t=0;try{t=+localStorage.getItem('mpcActivite')||0}catch(e){}return t&&Date.now()-t>INACT_MIN*60000};
-['click','keydown','touchstart','scroll','pointermove'].forEach(ev=>addEventListener(ev,marque,{passive:true,capture:true}));
-setInterval(()=>{if(session&&inactif()&&sb)sb.auth.signOut({scope:'local'})},60000);
-if(sb)sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'&&session){session=null;clearLocal();showLogin('Vous avez été déconnecté(e).')}});
-async function acces(){try{const r=await fetch(`${SB}/rest/v1/portail_profils?user_id=eq.${session.id}&select=role,applis,actif`,{headers:await hdr()});if(!r.ok)return true;const p=(await r.json())[0];
-  return !!p&&p.actif&&(p.role==='direction'||(p.applis||[]).includes('planning'))}catch(e){return true}}
+let session=null;try{session=JSON.parse(localStorage.getItem('pl:session'))}catch(e){}
+async function auth(body,grant){const r=await fetch(`${SB}/auth/v1/token?grant_type=${grant}`,{method:'POST',headers:{apikey:SBK,'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok)throw j;
+  session={a:j.access_token,r:j.refresh_token,exp:Date.now()+(j.expires_in||3600)*1000-60000,email:j.user?.email||session?.email||''};try{localStorage.setItem('pl:session',JSON.stringify(session))}catch(e){}return session}
+async function hdr(){if(!session)throw{code:'auth'};if(Date.now()>session.exp){try{await auth({refresh_token:session.r},'refresh_token')}catch(e){logout();throw{code:'auth'}}}return{apikey:SBK,Authorization:'Bearer '+session.a,'Content-Type':'application/json'}}
+function logout(){session=null;try{for(const k of Object.keys(localStorage))if(k.startsWith('pl:'))localStorage.removeItem(k)}catch(e){}cfg=norm(null);month=normM(null);dirty.clear();showLogin()}
+function showLogin(msg){$('#login').hidden=false;$('#lerr').textContent=msg||'';setTimeout(()=>$('#lmail').focus(),30)}
 const where=path=>path==='planning/config'?['planning_config','main']:['planning_mois',path.slice(5)];
 async function sbGet(path){const[t,id]=where(path);const r=await fetch(`${SB}/rest/v1/${t}?id=eq.${encodeURIComponent(id)}&select=data`,{headers:await hdr()});if(r.status===401){logout();throw{code:'auth'}}if(!r.ok)throw new Error(r.status);const j=await r.json();return j[0]?j[0].data:null}
 async function sbPut(path,data){const[t,id]=where(path);const r=await fetch(`${SB}/rest/v1/${t}`,{method:'POST',headers:{...await hdr(),Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({id,data,updated_at:new Date().toISOString()})});if(r.status===401){logout();throw{code:'auth'}}if(!r.ok)throw new Error(r.status)}
@@ -152,11 +148,11 @@ function expand(r,y,m){const out=[],n=dim(y,m),st=r.start||'2000-01-01',iv=Math.
   if(d&&ok(ds(y,m,d)))out.push(ds(y,m,d));return out}
 function occs(){const L=[];
   for(const r of cfg.rules){if(r.off)continue;for(const d of expand(r,Y,M)){const k=r.id+'|'+d,o=month.ov[k]||{};
-    L.push({k,rule:r.id,orig:d,date:o.date||d,agent:o.agent||r.agent,site:r.site,type:r.type,start:o.start??r.t1,end:o.end??r.t2,note:r.note||'',cancel:!!o.cancel,mod:!!(o.date||o.agent||o.start!=null||o.end!=null)})}}
-  for(const x of month.extras)L.push({...x,k:'x|'+x.id,extra:true});
+    L.push({k,rule:r.id,orig:d,date:o.date||d,agents:(o.agents&&o.agents.length?o.agents:(o.agent?[o.agent]:agsOf(r))),site:r.site,type:r.type,start:o.start??r.t1,end:o.end??r.t2,note:r.note||'',cancel:!!o.cancel,mod:!!(o.date||o.agent||o.agents||o.start!=null||o.end!=null)})}}
+  for(const x of month.extras)L.push({...x,agents:agsOf(x),k:'x|'+x.id,extra:true});
   L.sort((a,b)=>a.date.localeCompare(b.date)||(a.start||'').localeCompare(b.start||''));
   const act=L.filter(o=>!o.cancel);
-  for(const a of act)a.clash=act.some(b=>b!==a&&b.agent===a.agent&&b.date===a.date&&a.start&&b.start&&(a.start===b.start||(a.end&&b.end&&a.start<b.end&&b.start<a.end)));
+  for(const a of act)a.clash=act.some(b=>b!==a&&b.date===a.date&&b.agents.some(g=>a.agents.includes(g))&&a.start&&b.start&&(a.start===b.start||(a.end&&b.end&&a.start<b.end&&b.start<a.end)));
   return L}
 function describe(r){const iv=Math.max(1,+r.every||1);
   if(r.freq==='week'){const j=(r.days||[]).slice().sort().map(i=>JOURS[i]);const js=j.length>1?j.slice(0,-1).join(', ')+' et '+j.at(-1):(j[0]||'?');
@@ -173,13 +169,14 @@ function render(){
   document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===tab));
   $('#app').innerHTML=tab==='planning'?vPlanning(L):tab==='rules'?vRules():vSetup()}
 function chip(o){const t=byId('types',o.type);
-  return `<button class="chip${o.cancel?' cx':''}${o.clash?' clash':''}" style="--c:${col(t?.color)}" data-act="occ" data-k="${esc(o.k)}"><b>${esc(nm('sites',o.site))}</b><small>${esc(nm('agents',o.agent))}${o.start?' · '+esc(span(o.start,o.end)):''}${o.mod||o.extra?' · modifié':''}</small>${o.clash?'<span class="tag"> Conflit</span>':''}</button>`}
+  return `<button class="chip${o.cancel?' cx':''}${o.clash?' clash':''}" style="--c:${col(t?.color)}" data-act="occ" data-k="${esc(o.k)}"><b>${esc(nm('sites',o.site))}</b><small>${esc(anames(o.agents))}${o.start?' · '+esc(span(o.start,o.end)):''}${o.mod||o.extra?' · modifié':''}</small>${o.clash?'<span class="tag"> Conflit</span>':''}</button>`}
 function vPlanning(L){
   if(!cfg.agents.length||!cfg.rules.length&&!month.extras.length)return `<div class="card"><h2>Votre planning est vide</h2><p>1. Ajoutez vos agents et vos sites dans <b>Agents, sites et prestations</b>.<br>2. Créez les <b>prestations récurrentes</b> (ex. « Agent A, moquette, site A, chaque mardi »).<br>3. Revenez ici : le planning de chaque mois est généré automatiquement.</p><button class="b" data-act="go" data-t="${cfg.agents.length?'rules':'setup'}">Commencer</button></div>`;
   if(!selDay||selDay.slice(0,7)!==ymk(Y,M))selDay=TODAY.slice(0,7)===ymk(Y,M)?TODAY:ds(Y,M,1);
-  const F=L.filter(o=>(!fAgent||o.agent===fAgent)&&(!fSite||o.site===fSite)),cnt={};L.forEach(o=>{if(!o.cancel)cnt[o.agent]=(cnt[o.agent]||0)+1});
+  const F=L.filter(o=>(!fAgent||o.agents.includes(fAgent))&&(!fSite||o.site===fSite)&&(!fTypes.length||fTypes.includes(o.type))),cnt={};L.forEach(o=>{if(!o.cancel)o.agents.forEach(g=>cnt[g]=(cnt[g]||0)+1)});
   let h=`<div class="bar"><select id="fa" aria-label="Filtrer par agent"><option value="">Tous les agents</option>${cfg.agents.map(a=>`<option value="${esc(a.id)}"${a.id===fAgent?' selected':''}>${esc(a.name)} (${cnt[a.id]||0})</option>`).join('')}</select>
   <select id="fs" aria-label="Filtrer par site"><option value="">Tous les sites</option>${cfg.sites.map(s=>`<option value="${esc(s.id)}"${s.id===fSite?' selected':''}>${esc(s.name)}</option>`).join('')}</select>
+  <details class="msel" id="ftd"${ftOpen?' open':''}><summary>${fTypes.length?esc(fTypes.length===1?nm('types',fTypes[0]):fTypes.length+' prestations'):'Toutes les prestations'}</summary><div class="mpop"><label><input type="checkbox" name="ftall"${fTypes.length?'':' checked'}> Toutes les prestations</label>${cfg.types.map(t=>`<label><input type="checkbox" name="ftc" value="${esc(t.id)}"${fTypes.includes(t.id)?' checked':''}><i style="--c:${col(t.color)}"></i>${esc(t.name)}</label>`).join('')}</div></details>
   <button class="ghost" data-act="pdf">Télécharger en PDF</button>
   <button class="ghost" data-act="send">Envoyer aux clients${(()=>{const t=new Set(L.filter(o=>!o.cancel).map(o=>o.site)).size,s=Object.keys(month.sent||{}).length;return t?` (${s}/${t})`:''})()}</button>
   <button class="ghost" data-act="view" data-v="cal" aria-pressed="${view==='cal'}">Calendrier</button><button class="ghost" data-act="view" data-v="list" aria-pressed="${view==='list'}">Par agent</button><span class="sp"></span><button class="b" data-act="extra">+ Intervention ponctuelle</button></div>
@@ -191,13 +188,13 @@ function vPlanning(L){
     const sd=F.filter(o=>o.date===selDay);
     return h+`</div><section class="card daypanel"><h3>${JOURS[wdOf(selDay)]} ${+selDay.slice(8)} ${MOIS[M]}</h3>${sd.length?sd.map(chip).join(''):'<p class="empty">Aucune intervention ce jour.</p>'}</section>`}
   const ags=cfg.agents.filter(a=>!fAgent||a.id===fAgent);
-  return h+`<div class="grid3">${ags.map(a=>{const it=F.filter(o=>o.agent===a.id&&!o.cancel);
+  return h+`<div class="grid3">${ags.map(a=>{const it=F.filter(o=>o.agents.includes(a.id)&&!o.cancel);
     return `<section class="card ag"><h3>${esc(a.name)}<span class="sp"></span><button class="ghost" data-act="copy" data-id="${esc(a.id)}">Copier le planning</button></h3>${it.length?it.map(o=>{const t=byId('types',o.type);return `<div class="row"><div class="d">${fmtD(o.date)}<small>${esc(span(o.start,o.end))}</small></div><div><span class="dot" style="--c:${col(t?.color)}"></span>${esc(t?.name||'')}<br><b>${esc(nm('sites',o.site))}</b>${o.note?`<br><small>${esc(o.note)}</small>`:''}${o.clash?' <span style="color:var(--bad);font-weight:600">Conflit</span>':''}</div></div>`}).join(''):'<p class="empty">Aucune intervention ce mois-ci.</p>'}</section>`}).join('')}</div>`}
 function vRules(){
-  const R=cfg.rules.slice().sort((a,b)=>nm('agents',a.agent).localeCompare(nm('agents',b.agent)));
+  const R=cfg.rules.slice().sort((a,b)=>anames(agsOf(a)).localeCompare(anames(agsOf(b))));
   return `<div class="bar"><h2 style="margin:0">Prestations récurrentes</h2><span class="sp"></span><button class="b" data-act="rule">+ Nouvelle prestation</button></div>
   <p class="info">C’est la base de tous les plannings : chaque ligne se répète automatiquement chaque mois selon sa fréquence. Une modification ici s’applique à tous les mois (sauf les changements déjà faits à la main sur un mois).</p>
-  <div class="card rules">${R.length?R.map(r=>{const t=byId('types',r.type);return `<div class="r${r.off?' off':''}"><div><p class="f"><span class="dot" style="--c:${col(t?.color)}"></span>${esc(describe(r))}${r.t1?' · '+esc(span(r.t1,r.t2)):''}</p><p>${esc(t?.name||'')} · <b>${esc(nm('sites',r.site))}</b> · ${esc(nm('agents',r.agent))}</p><p class="m">Depuis le ${esc(r.start?r.start.split('-').reverse().join('/'):'—')}${r.end?' jusqu’au '+esc(r.end.split('-').reverse().join('/')):''}${r.off?' · en pause':''}${r.note?' · '+esc(r.note):''}</p></div><button class="ghost" data-act="rule" data-id="${esc(r.id)}">Modifier</button></div>`}).join(''):'<p class="empty">Aucune prestation récurrente pour l’instant.</p>'}</div>`}
+  <div class="card rules">${R.length?R.map(r=>{const t=byId('types',r.type);return `<div class="r${r.off?' off':''}"><div><p class="f"><span class="dot" style="--c:${col(t?.color)}"></span>${esc(describe(r))}${r.t1?' · '+esc(span(r.t1,r.t2)):''}</p><p>${esc(t?.name||'')} · <b>${esc(nm('sites',r.site))}</b> · ${esc(anames(agsOf(r)))}</p><p class="m">Depuis le ${esc(r.start?r.start.split('-').reverse().join('/'):'—')}${r.end?' jusqu’au '+esc(r.end.split('-').reverse().join('/')):''}${r.off?' · en pause':''}${r.note?' · '+esc(r.note):''}</p></div><button class="ghost" data-act="rule" data-id="${esc(r.id)}">Modifier</button></div>`}).join(''):'<p class="empty">Aucune prestation récurrente pour l’instant.</p>'}</div>`}
 function vSetup(){const blk=(k,title,ph)=>`<section class="card"><h3>${title}</h3><ul class="ed">${cfg[k].map(i=>`<li>${k==='sites'?`<div class="col"><input value="${esc(i.name)}" data-ren="${k}" data-id="${esc(i.id)}" aria-label="Nom du site"><input type="text" inputmode="email" value="${esc(i.email||'')}" data-mail="${esc(i.id)}" placeholder="E-mail(s) du client" aria-label="E-mail du client"></div>`:`<input value="${esc(i.name)}" data-ren="${k}" data-id="${esc(i.id)}" aria-label="Nom">`}${k==='types'?`<input type="color" value="${col(i.color)}" data-col="${esc(i.id)}" aria-label="Couleur">`:''}<button class="ghost" data-act="del" data-kind="${k}" data-id="${esc(i.id)}">Supprimer</button></li>`).join('')||'<li class="empty">Aucun élément.</li>'}</ul><form class="add" data-add="${k}"><input name="n" placeholder="${ph}" required aria-label="${ph}"><button>Ajouter</button></form></section>`;
   return `<div class="grid3">${blk('agents','Agents','Nom de l’agent')}${blk('sites','Sites','Ex. Hippo Le Chesnay')}${blk('types','Types de prestation','Ex. Nettoyage cuisine')}</div>`+(`<section class="card"><h3>Sauvegarde</h3><p>Les plannings sont enregistrés dans la base Supabase. Vous pouvez en plus télécharger une copie de sécurité de temps en temps.</p><div class="acts"><button class="b" data-act="export">Télécharger une sauvegarde</button><label class="ghost" style="display:inline-flex;align-items:center;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer">Restaurer une sauvegarde<input type="file" id="imp" accept=".json,application/json" hidden></label></div></section>`)}
 
@@ -209,13 +206,13 @@ const mMin=()=>ds(Y,M,1),mMax=()=>ds(Y,M,dim(Y,M));
 function openOcc(k){const o=occs().find(x=>x.k===k);if(!o)return;
   if(o.extra)return openExtra(o);
   modal(`<h2>${esc(nm('sites',o.site))}</h2><p>${esc(nm('types',o.type))} · prévu le ${fmtD(o.orig)} ${MOIS[M]}</p><div class="fm" data-k="${esc(k)}">
-  <div class="two"><label>Date<input type="date" id="o-d" value="${o.date}" min="${mMin()}" max="${mMax()}"></label><label>Agent<select id="o-a">${opts('agents',o.agent)}</select></label></div>
+  <div class="two"><label>Date<input type="date" id="o-d" value="${o.date}" min="${mMin()}" max="${mMax()}"></label></div><div><b style="font-size:15px">Agent(s)</b>${agentPick('oa',o.agents)}</div>
   <div class="two"><label>Début<input type="time" id="o-1" value="${esc(o.start||'')}"></label><label>Fin<input type="time" id="o-2" value="${esc(o.end||'')}"></label></div>
   <p class="m" style="margin:0;color:var(--mut)">Ces changements ne concernent que ${MOIS[M]} ${Y}.</p>
   <div class="acts"><button class="b" data-act="occsave">Enregistrer</button><button class="ghost" data-act="occcancel">${o.cancel?'Rétablir l’intervention':'Annuler ce jour-là'}</button>${o.mod?'<button class="ghost" data-act="occreset">Revenir au prévu</button>':''}<span class="sp"></span><button class="ghost" data-act="close">Fermer</button></div></div>`)}
-function openExtra(o){const x=o||{id:uid(),agent:fAgent||cfg.agents[0]?.id,site:cfg.sites[0]?.id,type:cfg.types[0]?.id,date:TODAY.slice(0,7)===ymk(Y,M)?TODAY:mMin(),start:'',end:'',note:''};
+function openExtra(o){const x=o||{id:uid(),agents:[fAgent||cfg.agents[0]?.id].filter(Boolean),site:cfg.sites[0]?.id,type:cfg.types[0]?.id,date:TODAY.slice(0,7)===ymk(Y,M)?TODAY:mMin(),start:'',end:'',note:''};
   modal(`<h2>${o?'Intervention ponctuelle':'Nouvelle intervention ponctuelle'}</h2><div class="fm" data-x="${esc(x.id)}">
-  <div class="two"><label>Agent<select id="x-a">${opts('agents',x.agent)}</select></label><label>Site<select id="x-s">${opts('sites',x.site)}</select></label></div>
+  <div><b style="font-size:15px">Agent(s)</b>${agentPick('xa',agsOf(x))}</div><label>Site<select id="x-s">${opts('sites',x.site)}</select></label>
   <div class="two"><label>Prestation<select id="x-t">${opts('types',x.type)}</select></label><label>Date<input type="date" id="x-d" value="${esc(x.date)}" min="${mMin()}" max="${mMax()}"></label></div>
   <div class="two"><label>Début<input type="time" id="x-1" value="${esc(x.start||'')}"></label><label>Fin<input type="time" id="x-2" value="${esc(x.end||'')}"></label></div>
   <label>Note<input id="x-n" value="${esc(x.note||'')}"></label>
@@ -225,7 +222,7 @@ function everyOpts(freq,v){const a=freq==='week'?[[1,'Chaque semaine'],[2,'Toute
 function openRule(id){if(!cfg.agents.length||!cfg.sites.length){tab='setup';render();return toast('Ajoutez d’abord au moins un agent et un site.')}
   const r=cfg.rules.find(x=>x.id===id)||{id:'',agent:cfg.agents[0].id,site:cfg.sites[0].id,type:cfg.types[0]?.id,freq:'week',every:1,days:[1],nth:1,wd:1,dom:1,start:mMin(),end:'',t1:'',t2:'',note:'',off:false};
   modal(`<h2>${id?'Modifier la prestation':'Nouvelle prestation récurrente'}</h2><div class="fm" data-r="${esc(r.id)}">
-  <div class="two"><label>Agent<select id="f-agent">${opts('agents',r.agent)}</select></label><label>Site<select id="f-site">${opts('sites',r.site)}</select></label></div>
+  <div><b style="font-size:15px">Agent(s)</b>${agentPick('fag',agsOf(r))}</div><label>Site<select id="f-site">${opts('sites',r.site)}</select></label>
   <div class="two"><label>Prestation<select id="f-type">${opts('types',r.type)}</select></label><label>Type de fréquence<select id="f-freq"><option value="week"${r.freq==='week'?' selected':''}>Jour(s) de la semaine</option><option value="nth"${r.freq==='nth'?' selected':''}>Ex. 1er lundi du mois</option><option value="dom"${r.freq==='dom'?' selected':''}>Date fixe du mois</option></select></label></div>
   <label>Rythme<select id="f-every">${everyOpts(r.freq,r.every)}</select></label>
   <div id="g-week" class="days">${JOURS.map((j,i)=>`<label><input type="checkbox" name="wd" value="${i}"${(r.days||[]).includes(i)?' checked':''}>${j}</label>`).join('')}</div>
@@ -237,7 +234,7 @@ function openRule(id){if(!cfg.agents.length||!cfg.sites.length){tab='setup';rend
   <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="f-off"${r.off?' checked':''}> Mettre en pause (n’apparaît plus dans les plannings)</label>
   <div class="acts"><button class="b" data-act="rsave">Enregistrer</button>${id?'<button class="ghost" data-act="rdel">Supprimer</button>':''}<span class="sp"></span><button class="ghost" data-act="close">Fermer</button></div></div>`);showFreq()}
 function showFreq(){const f=$('#f-freq')?.value;if(!f)return;$('#g-week').hidden=f!=='week';$('#g-nth').style.display=f==='nth'?'':'none';$('#g-dom').style.display=f==='dom'?'':'none'}
-function copyAgent(id){const a=byId('agents',id);const it=occs().filter(o=>o.agent===id&&!o.cancel);
+function copyAgent(id){const a=byId('agents',id);const it=occs().filter(o=>o.agents.includes(id)&&!o.cancel);
   const txt=`Planning ${MOIS[M]} ${Y} — ${a?.name||''}\n`+(it.length?it.map(o=>`${fmtD(o.date)}/${pad(M+1)}${o.start?'  '+span(o.start,o.end):''}  ${nm('types',o.type)} — ${nm('sites',o.site)}${o.note?' ('+o.note+')':''}`).join('\n'):'Aucune intervention.');
   const fb=()=>modal(`<h2>Planning à copier</h2><textarea style="width:100%;min-height:240px;font:inherit;font-size:15px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)" readonly>${esc(txt)}</textarea><div class="acts"><span class="sp"></span><button class="ghost" data-act="close">Fermer</button></div>`);
   try{navigator.clipboard.writeText(txt).then(()=>toast('Planning copié : collez-le dans WhatsApp ou un SMS.'),fb)}catch(e){fb()}}
@@ -256,19 +253,18 @@ function mailHtml(s,items){const td='padding:9px 10px;border-bottom:1px solid #e
   const hasT=items.some(o=>o.start);
   const rows=items.map(o=>`<tr><td style="${td}white-space:nowrap"><b>${cap(JOURS[wdOf(o.date)])} ${+o.date.slice(8)} ${MOIS[M]}</b></td>${hasT?`<td style="${td}white-space:nowrap">${esc(span(o.start,o.end))}</td>`:''}<td style="${td}">${esc(nm('types',o.type))}</td></tr>`).join('');
   return `<div style="font-family:Arial,Helvetica,sans-serif;color:#0d2633;max-width:620px;font-size:15px;line-height:1.5"><div style="background:#0b4f6c;color:#ffffff;padding:16px 20px;border-radius:10px 10px 0 0"><div style="font-size:13px;opacity:.85">MADY PROCLEAN</div><div style="font-size:20px;font-weight:bold">Dates de passage prévisionnelles – ${MOIS[M]} ${Y}</div></div><div style="padding:18px 20px;border:1px solid #d9e4eb;border-top:0;border-radius:0 0 10px 10px"><p style="margin:0 0 12px">Bonjour,</p><p style="margin:0 0 14px">Voici les dates de passage prévisionnelles de nos équipes sur votre site <b>${esc(s.name)}</b> pour le mois de ${MOIS[M]} ${Y} :</p><table style="border-collapse:collapse;width:100%;font-size:14px">${rows}</table><p style="margin:16px 0 12px">Pour toute question, ou si un créneau ne vous convient pas, il vous suffit de répondre à cet e-mail.</p><p style="margin:0">Cordialement,<br>L’équipe MADY PROCLEAN</p></div></div>`}
-const errMsg=e=>({acces:'Votre compte n’a pas le droit d’envoyer (appli Plannings non cochée dans le portail).',nokey:'Envoi pas encore activé : la clé d’envoi est absente de la base.',net:'Résultat incertain (connexion) : vérifiez les « Envoyés » de contact@ avant de renvoyer.',http:'Make a refusé la demande (code '+String(e?.message||'')+').',needs_reauth:'Reconnectez Make dans les réglages de Claude (Connecteurs).',server_not_connected:'Le connecteur Make n’est pas relié à votre compte Claude.',not_in_manifest:'Make n’est pas autorisé pour cette page : rouvrez-la et cliquez sur Autoriser.',approval_required:'L’envoi doit être autorisé : réessayez et cliquez sur Autoriser.',tool_error:'Make a refusé l’envoi : '+String(e?.message||'').slice(0,160)}[e?.code]||'Résultat incertain : vérifiez les « Envoyés » de contact@ avant de renvoyer.');
-async function sendOne(s,to,test){const items=siteItems(s.id);const h=await hdr();
-  const body=JSON.stringify({to,subject:`${test?'[TEST] ':''}Dates de passage prévisionnelles – ${cap(MOIS[M])} ${Y} – ${s.name}`,html:mailHtml(s,items)});
-  let r;try{r=await fetch(`${SB}/functions/v1/planning-mail`,{method:'POST',headers:h,body})}catch(e){throw{code:'net'}}
-  if(r.status===403)throw{code:'acces'};if(!r.ok){const j=await r.json().catch(()=>({}));throw{code:'tool_error',message:(j.error||r.status)+(j.detail?' – '+j.detail:'')}}}
+const errMsg=e=>({nokey:'Envoi pas encore activé : la clé d’envoi est absente de la base.',net:'Résultat incertain (connexion) : vérifiez les « Envoyés » de contact@ avant de renvoyer.',http:'Make a refusé la demande (code '+String(e?.message||'')+').',needs_reauth:'Reconnectez Make dans les réglages de Claude (Connecteurs).',server_not_connected:'Le connecteur Make n’est pas relié à votre compte Claude.',not_in_manifest:'Make n’est pas autorisé pour cette page : rouvrez-la et cliquez sur Autoriser.',approval_required:'L’envoi doit être autorisé : réessayez et cliquez sur Autoriser.',tool_error:'Make a refusé l’envoi : '+String(e?.message||'').slice(0,160)}[e?.code]||'Résultat incertain : vérifiez les « Envoyés » de contact@ avant de renvoyer.');
+async function sendOne(s,to,test){if(!SENDKEY)throw{code:'nokey'};const items=siteItems(s.id);
+  const body=new URLSearchParams({k:SENDKEY,to:to.join(','),subject:`${test?'[TEST] ':''}Dates de passage prévisionnelles – ${cap(MOIS[M])} ${Y} – ${s.name}`,html:mailHtml(s,items)});
+  let r;try{r=await fetch(HOOK,{method:'POST',body})}catch(e){throw{code:'net'}}if(!r.ok)throw{code:'http',message:String(r.status)}}
 async function sendMany(ids,b){b.disabled=true;let ok=0;
   for(const id of ids){const s=byId('sites',id),r=document.querySelector(`[data-res="${CSS.escape(id)}"]`);if(r){r.className='res';r.textContent='Envoi…'}
     try{await sendOne(s,mails(s),false);ok++;month.sent[id]={at:new Date().toISOString(),n:siteItems(id).length};if(r)r.textContent='Envoyé'}
     catch(e){if(r){r.className='res ko';r.textContent=errMsg(e)}}}
   b.textContent=`${ok} e-mail${ok>1?'s':''} envoyé${ok>1?'s':''}`;if(ok){persist('mois/'+ymk(Y,M),month);render()}}
-function openSend(){
+function openSend(){return toast('Les e-mails aux clients s’envoient depuis l’application Claude (même planning).');
   const S=cfg.sites.filter(s=>(!fSite||s.id===fSite)&&siteItems(s.id).length);if(!S.length)return toast('Aucune intervention ce mois-ci.');
-  modal(`<h2>Envoyer les dates de passage prévisionnelles</h2><p style="margin:0 0 6px">Chaque client coché reçoit un e-mail depuis contact@madyproclean.com avec ses passages de ${MOIS[M]} ${Y} (sans le nom des agents).</p><div style="display:flex;gap:8px;align-items:center;margin:0 0 6px"><button type="button" class="ghost" data-act="ckall">Tout cocher</button><button type="button" class="ghost" data-act="cknone">Tout décocher</button><span id="ckn" style="font-size:14px"></span></div><div class="fm">${S.map(s=>{const m=mails(s),n=siteItems(s.id).length,st=month.sent[s.id];
+  modal(`<h2>Envoyer les dates de passage prévisionnelles</h2><p style="margin:0 0 6px">Chaque client coché reçoit un e-mail depuis contact@madyproclean.com avec ses passages de ${MOIS[M]} ${Y} (sans le nom des agents).</p><div class="fm">${S.map(s=>{const m=mails(s),n=siteItems(s.id).length,st=month.sent[s.id];
     return `<div class="srow"><label><input type="checkbox" name="ss" value="${esc(s.id)}"${m.length&&!st?' checked':''}${m.length?'':' disabled'}><span><b>${esc(s.name)}</b> · ${n} passage${n>1?'s':''}<br><small>${m.length?esc(m.join(', ')):'Aucune adresse : ajoutez-la dans « Agents, sites et prestations »'}${st?' · déjà envoyé le '+esc(fmtAt(st.at)):''}</small><small class="res" data-res="${esc(s.id)}"></small></span></label><button type="button" class="ghost" data-act="prev" data-id="${esc(s.id)}">Aperçu</button></div>`}).join('')}
   <div id="pv"></div><label>Adresse pour un e-mail de test<input id="tm" type="email" value="contact@madyproclean.com"></label>
   <div class="acts"><button class="ghost" data-act="sendtest">Envoyer un test</button><button class="b" data-act="sendall">Envoyer aux clients cochés</button><span class="sp"></span><button class="ghost" data-act="close">Fermer</button></div></div>`)}
@@ -277,10 +273,10 @@ function openSend(){
 async function makePdf(){
   if(!window.jspdf)return toast('Le module PDF se charge, réessayez dans un instant.');
   const doc=new window.jspdf.jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
-  const L=occs().filter(o=>!o.cancel&&(!fAgent||o.agent===fAgent)&&(!fSite||o.site===fSite));
+  const L=occs().filter(o=>!o.cancel&&(!fAgent||o.agents.includes(fAgent))&&(!fSite||o.site===fSite)&&(!fTypes.length||fTypes.includes(o.type)));
   const rgb=h=>[1,3,5].map(i=>parseInt(col(h).slice(i,i+2),16));
   const fit=(s,w)=>{s=String(s);if(doc.getTextWidth(s)<=w)return s;while(s.length>1&&doc.getTextWidth(s+'…')>w)s=s.slice(0,-1);return s+'…'};
-  const filt=[fAgent?nm('agents',fAgent):'Tous les agents',fSite?nm('sites',fSite):'Tous les sites'].join(' · ');
+  const filt=[fAgent?nm('agents',fAgent):'Tous les agents',fSite?nm('sites',fSite):'Tous les sites',fTypes.length?fTypes.map(x=>nm('types',x)).join(', '):'Toutes les prestations'].join(' · ');
   const head=t=>{doc.setFillColor(11,79,108);doc.rect(0,0,297,22,'F');doc.setTextColor(255);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text(t,10,11);
     doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text(`MADY PROCLEAN · ${filt} · ${L.length} intervention${L.length>1?'s':''}`,10,17);
     let lx=287;doc.setFontSize(8);for(const ty of cfg.types.slice().reverse()){lx-=doc.getTextWidth(ty.name);doc.text(ty.name,lx,17);lx-=4.5;doc.setFillColor(...rgb(ty.color));doc.rect(lx,14.6,3,3,'F');lx-=6}};
@@ -297,7 +293,7 @@ async function makePdf(){
       doc.setFillColor(...rgb(t?.color));doc.rect(x+1,ey,1,eh-0.9,'F');
       doc.setFont('helvetica','bold');doc.setFontSize(6.8);doc.setTextColor(13,38,51);doc.text(fit(nm('sites',o.site),cw-4),x+2.7,ey+2.4);
       doc.setFont('helvetica','normal');doc.setFontSize(6.2);o.clash?doc.setTextColor(216,67,47):doc.setTextColor(88,113,128);
-      const l2=[fAgent?'':nm('agents',o.agent),span(o.start,o.end),o.clash?'conflit':''].filter(Boolean).join(' · ');if(l2)doc.text(fit(l2,cw-4),x+2.7,ey+4.9)});
+      const l2=[fAgent?'':anames(o.agents),span(o.start,o.end),o.clash?'conflit':''].filter(Boolean).join(' · ');if(l2)doc.text(fit(l2,cw-4),x+2.7,ey+4.9)});
     if(it.length>show){more=true;doc.setFont('helvetica','bold');doc.setFontSize(6.5);doc.setTextColor(14,101,137);doc.text(`+ ${it.length-show} (voir détail)`,x+2.7,y+5+show*eh+2.6)}}
   /* détail */
   const cols=[[10,'Date'],[40,'Horaire'],[66,'Prestation'],[110,'Site'],[170,'Agent'],[215,'Note']];let y=200;
@@ -306,16 +302,16 @@ async function makePdf(){
     for(const o of L){if(y>200)th();doc.setFont('helvetica',o.date!==prev?'bold':'normal');doc.setFontSize(9);doc.setTextColor(13,38,51);
       if(o.date!==prev)doc.text(`${JOURS[wdOf(o.date)]} ${+o.date.slice(8)}`,10,y);prev=o.date;doc.setFont('helvetica','normal');
       doc.text(span(o.start,o.end)||'—',40,y);doc.setFillColor(...rgb(byId('types',o.type)?.color));doc.rect(66,y-2.6,2.4,2.4,'F');
-      doc.text(fit(nm('types',o.type),40),70,y);doc.text(fit(nm('sites',o.site),57),110,y);doc.text(fit(nm('agents',o.agent),42),170,y);
+      doc.text(fit(nm('types',o.type),40),70,y);doc.text(fit(nm('sites',o.site),57),110,y);doc.text(fit(anames(o.agents),42),170,y);
       doc.text(fit((o.clash?'Conflit d’horaire. ':'')+(o.note||''),72),215,y);doc.setDrawColor(225,233,238);doc.line(10,y+2,287,y+2);y+=6.5}}
-  const name=`Planning ${MOIS[M]} ${Y}${fAgent?' - '+nm('agents',fAgent):''}${fSite?' - '+nm('sites',fSite):''}.pdf`;
+  const name=`Planning ${MOIS[M]} ${Y}${fAgent?' - '+nm('agents',fAgent):''}${fSite?' - '+nm('sites',fSite):''}${fTypes.length?' - '+fTypes.map(x=>nm('types',x).replace(/^Nettoyage (du |de la )?/i,'')).join(' + '):''}.pdf`;
   if(!dlNs){saveLocal(name,doc.output('blob'));return toast('PDF téléchargé.')}
   try{await dlNs.save({filename:name,data:doc.output('blob')});toast('PDF téléchargé.')}
   catch(e){if(e?.code==='declined')return;toast(e?.code==='host_unavailable'?'Cette appli ne peut pas enregistrer de fichier : ouvrez la page dans un navigateur.':e?.code==='rate_limited'?'Patientez un instant puis réessayez.':'Téléchargement impossible ici.')}}
 
 /* ---- événements ---- */
 const v=id=>$('#'+id)?.value||'';
-document.addEventListener('click',e=>{const b=e.target.closest('[data-act],[data-tab]');if(e.target===$('#ov'))return close();if(!b)return;
+document.addEventListener('click',e=>{if(!e.target.closest('#ftd')){ftOpen=false;const d=document.getElementById('ftd');if(d)d.open=false}const b=e.target.closest('[data-act],[data-tab]');if(e.target===$('#ov'))return close();if(!b)return;
   if(b.dataset.tab){tab=b.dataset.tab;return render()}
   const a=b.dataset.act,fm=b.closest('.fm');
   if(a==='close')return close();
@@ -330,7 +326,6 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act],[data
   if(a==='export')return exportAll();
   if(a==='send')return openSend();
   if(a==='prev'){const s=byId('sites',b.dataset.id);$('#pv').innerHTML=`<h3 style="margin:10px 0 0">Aperçu – ${esc(s.name)}</h3><div class="mail">${mailHtml(s,siteItems(s.id))}</div>`;return $('#pv').scrollIntoView({behavior:'smooth',block:'nearest'})}
-  if(a==='ckall'||a==='cknone'){document.querySelectorAll('input[name=ss]').forEach(c=>{if(!c.disabled)c.checked=a==='ckall'});const n=document.querySelectorAll('input[name=ss]:checked').length;$('#ckn').textContent=n+' client'+(n>1?'s':'')+' coché'+(n>1?'s':'');return}
   if(a==='sendtest'){const to=$('#tm').value.trim(),id=[...document.querySelectorAll('input[name=ss]:checked')][0]?.value||document.querySelector('input[name=ss]')?.value;
     if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to))return toast('Saisissez une adresse de test valide.');
     b.disabled=true;b.textContent='Envoi du test…';sendOne(byId('sites',id),[to],true).then(()=>toast('Test envoyé à '+to+'.'),e=>toast(errMsg(e))).finally(()=>{b.disabled=false;b.textContent='Envoyer un test'});return}
@@ -341,25 +336,28 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act],[data
   if(a==='occsave'||a==='occcancel'||a==='occreset'){const k=fm.dataset.k,o=occs().find(x=>x.k===k),r=cfg.rules.find(x=>x.id===o.rule);const cur=month.ov[k]||{};
     if(a==='occreset')delete month.ov[k];
     else if(a==='occcancel'){month.ov[k]={...cur,cancel:!cur.cancel}}
-    else{const n={};if(cur.cancel)n.cancel=true;const d=v('o-d');if(d&&d!==o.orig)n.date=d;if(v('o-a')!==r.agent)n.agent=v('o-a');if(v('o-1')!==(r.t1||''))n.start=v('o-1');if(v('o-2')!==(r.t2||''))n.end=v('o-2');
+    else{const n={};if(cur.cancel)n.cancel=true;const d=v('o-d');if(d&&d!==o.orig)n.date=d;{const g=picked('oa');if(!g.length)return toast('Choisissez au moins un agent.');if(!sameSet(g,agsOf(r)))n.agents=g}if(v('o-1')!==(r.t1||''))n.start=v('o-1');if(v('o-2')!==(r.t2||''))n.end=v('o-2');
       if(Object.keys(n).length)month.ov[k]=n;else delete month.ov[k]}
     close();return saveMonth()}
-  if(a==='xsave'){const id=fm.dataset.x,x={id,agent:v('x-a'),site:v('x-s'),type:v('x-t'),date:v('x-d')||mMin(),start:v('x-1'),end:v('x-2'),note:v('x-n').trim()};
-    const i=month.extras.findIndex(e=>e.id===id);i<0?month.extras.push(x):month.extras[i]=x;close();return saveMonth()}
+  if(a==='xsave'){const id=fm.dataset.x,x={id,agents:picked('xa'),site:v('x-s'),type:v('x-t'),date:v('x-d')||mMin(),start:v('x-1'),end:v('x-2'),note:v('x-n').trim()};
+    if(!x.agents.length)return toast('Choisissez au moins un agent.');x.agent=x.agents[0];const i=month.extras.findIndex(e=>e.id===id);i<0?month.extras.push(x):month.extras[i]=x;close();return saveMonth()}
   if(a==='xdel'){month.extras=month.extras.filter(e=>e.id!==fm.dataset.x);close();return saveMonth()}
   if(a==='rsave'){const days=[...document.querySelectorAll('input[name=wd]:checked')].map(c=>+c.value),f=v('f-freq');
     if(f==='week'&&!days.length)return toast('Choisissez au moins un jour.');
-    const r={id:fm.dataset.r||uid(),agent:v('f-agent'),site:v('f-site'),type:v('f-type'),freq:f,every:+v('f-every')||1,days,nth:+v('f-nth'),wd:+v('f-wd'),dom:Math.min(31,Math.max(1,+v('f-dom')||1)),start:v('f-start')||mMin(),end:v('f-end'),t1:v('f-t1'),t2:v('f-t2'),note:v('f-note').trim(),off:$('#f-off').checked};
+    const fag=picked('fag');if(!fag.length)return toast('Choisissez au moins un agent.');
+    const r={id:fm.dataset.r||uid(),agent:fag[0],agents:fag,site:v('f-site'),type:v('f-type'),freq:f,every:+v('f-every')||1,days,nth:+v('f-nth'),wd:+v('f-wd'),dom:Math.min(31,Math.max(1,+v('f-dom')||1)),start:v('f-start')||mMin(),end:v('f-end'),t1:v('f-t1'),t2:v('f-t2'),note:v('f-note').trim(),off:$('#f-off').checked};
     const i=cfg.rules.findIndex(x=>x.id===r.id);i<0?cfg.rules.push(r):cfg.rules[i]=r;close();toast('Prestation enregistrée : les plannings sont à jour.');return saveCfg()}
   if(a==='rdel'){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Confirmer la suppression';b.classList.add('b','danger');return}
     cfg.rules=cfg.rules.filter(x=>x.id!==fm.dataset.r);close();return saveCfg()}
-  if(a==='del'){const k=b.dataset.kind,id=b.dataset.id,key=k==='agents'?'agent':k==='sites'?'site':'type',n=cfg.rules.filter(r=>r[key]===id).length;
+  if(a==='del'){const k=b.dataset.kind,id=b.dataset.id,key=k==='agents'?'agent':k==='sites'?'site':'type',n=cfg.rules.filter(r=>key==='agent'?agsOf(r).includes(id):r[key]===id).length;
     if(n)return toast(`Utilisé dans ${n} prestation(s) récurrente(s) : modifiez-les d’abord.`);
     cfg[k]=cfg[k].filter(x=>x.id!==id);return saveCfg()}
 });
 document.addEventListener('change',e=>{const t=e.target;
   if(t.id==='fa'){fAgent=t.value;return render()}
   if(t.id==='fs'){fSite=t.value;return render()}
+  if(t.name==='ftall'){fTypes=[];ftOpen=true;return render()}
+  if(t.name==='ftc'){fTypes=[...document.querySelectorAll('input[name=ftc]:checked')].map(c=>c.value);if(fTypes.length===cfg.types.length)fTypes=[];ftOpen=true;return render()}
   if(t.id==='imp'&&t.files[0])return importAll(t.files[0]);
   if(t.id==='f-freq'){$('#f-every').innerHTML=everyOpts(t.value,1);return showFreq()}
   if(readOnly)return;
@@ -384,15 +382,11 @@ function subMonth(){month=normM(lsGet('mois/'+ymk(Y,M)));render();pull(true)}
 function start(){$('#login').hidden=true;$('#who').textContent=session.email||'';cfg=norm(lsGet('planning/config')||null);month=normM(lsGet('mois/'+ymk(Y,M)));render();setSt('Connexion à la base…');pull(true)}
 setInterval(()=>{if(document.visibilityState==='visible')pull(false)},30000);
 addEventListener('focus',()=>pull(false));addEventListener('online',()=>{flush();pull(false)});
-$('#lform').addEventListener('submit',e=>{e.preventDefault();toPortal()});
-$('#lout').onclick=()=>logout();$('#lport').onclick=()=>location.href=PORTAIL;
-(async()=>{if(!sb){showLogin('Module de connexion non chargé : vérifiez la connexion internet puis rechargez la page.');return}
-  const{data}=await sb.auth.getSession();let s=data&&data.session;
-  if(s&&inactif()){await sb.auth.signOut({scope:'local'});s=null}
-  if(!s){if(navigator.onLine)toPortal();else showLogin('Connexion internet nécessaire pour se connecter via le portail.');return}
-  session={a:s.access_token,email:s.user.email,id:s.user.id};marque();
-  if(!(await acces())){$('#lmsg').textContent="Votre compte n'a pas accès aux plannings. Demandez à la direction de l'ajouter dans le portail.";showLogin();$('#lbtn').textContent='Retour au portail';$('#lform').onsubmit=e=>{e.preventDefault();location.href=PORTAIL};return}
-  start()})();
+$('#lform').addEventListener('submit',async e=>{e.preventDefault();const b=$('#lbtn');b.disabled=true;$('#lerr').textContent='';
+  try{await auth({email:$('#lmail').value.trim(),password:$('#lpass').value},'password');$('#lpass').value='';start()}
+  catch(err){$('#lerr').textContent=/invalid/i.test(err?.error_description||err?.msg||err?.error||'')?'E-mail ou mot de passe incorrect.':'Connexion impossible. Vérifiez votre connexion internet.'}finally{b.disabled=false}});
+$('#lout').onclick=()=>logout();
+if(session)start();else showLogin();
 
 }
 </script></body></html>
