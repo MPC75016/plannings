@@ -183,10 +183,10 @@ function vPlanning(L){
   <div class="bar legend">${cfg.types.map(t=>`<span style="--c:${col(t.color)}"><i></i>${esc(t.name)}</span>`).join('')}<span>Touchez une intervention pour la déplacer, changer d’agent ou l’annuler pour ce mois seulement.</span></div>`;
   if(view==='cal'){const n=dim(Y,M),off=wdOf(ds(Y,M,1));h+=`<div class="cal">${J3.map(j=>`<div class="h">${j}</div>`).join('')}`;
     for(let i=0;i<off;i++)h+='<div class="day blank"></div>';
-    for(let d=1;d<=n;d++){const s=ds(Y,M,d),it=F.filter(o=>o.date===s),w=wdOf(s);
+    for(let d=1;d<=n;d++){const s=ds(Y,M,d),it=F.filter(o=>o.date===s&&!o.cancel),w=wdOf(s);
       h+=`<div class="day${w>4?' we':''}${s===TODAY?' today':''}${s===selDay?' sel':''}" data-act="day" data-d="${s}"><div class="dn"><span class="n">${d}</span></div>${it.map(chip).join('')}<div class="dots">${it.map(o=>{const t=byId('types',o.type);return `<i class="${o.cancel?'cx':''}${o.clash?' clash':''}" style="--c:${col(t?.color)}"></i>`}).join('')}</div></div>`}
-    const sd=F.filter(o=>o.date===selDay);
-    return h+`</div><section class="card daypanel"><h3>${JOURS[wdOf(selDay)]} ${+selDay.slice(8)} ${MOIS[M]}</h3>${sd.length?sd.map(chip).join(''):'<p class="empty">Aucune intervention ce jour.</p>'}</section>`}
+    const sd=F.filter(o=>o.date===selDay&&!o.cancel),cx=F.filter(o=>o.cancel);
+    return h+`</div><section class="card daypanel"><h3>${JOURS[wdOf(selDay)]} ${+selDay.slice(8)} ${MOIS[M]}</h3>${sd.length?sd.map(chip).join(''):'<p class="empty">Aucune intervention ce jour.</p>'}</section>${cx.length?`<details class="card"><summary style="cursor:pointer;font-weight:600">Interventions supprimées ce mois-ci (${cx.length})</summary><p style="color:var(--mut);margin:8px 0">Elles n’apparaissent plus dans le calendrier, les PDF ni les e-mails. Touchez-en une pour la rétablir.</p>${cx.map(o=>`<div class="pc" style="margin-bottom:6px"><span style="font-weight:600;margin-right:8px">${cap(JOURS[wdOf(o.date)])} ${+o.date.slice(8)}</span>${chip(o)}</div>`).join('')}</details>`:''}`}
   const ags=cfg.agents.filter(a=>!fAgent||a.id===fAgent);
   return h+`<div class="grid3">${ags.map(a=>{const it=F.filter(o=>o.agents.includes(a.id)&&!o.cancel);
     return `<section class="card ag"><h3>${esc(a.name)}<span class="sp"></span><button class="ghost" data-act="copy" data-id="${esc(a.id)}">Copier le planning</button></h3>${it.length?it.map(o=>{const t=byId('types',o.type);return `<div class="row"><div class="d">${fmtD(o.date)}<small>${esc(span(o.start,o.end))}</small></div><div><span class="dot" style="--c:${col(t?.color)}"></span>${esc(t?.name||'')}<br><b>${esc(nm('sites',o.site))}</b>${o.note?`<br><small>${esc(o.note)}</small>`:''}${o.clash?' <span style="color:var(--bad);font-weight:600">Conflit</span>':''}</div></div>`}).join(''):'<p class="empty">Aucune intervention ce mois-ci.</p>'}</section>`}).join('')}</div>`}
@@ -209,7 +209,7 @@ function openOcc(k){const o=occs().find(x=>x.k===k);if(!o)return;
   <div class="two"><label>Date<input type="date" id="o-d" value="${o.date}" min="${mMin()}" max="${mMax()}"></label></div><div><b style="font-size:15px">Agent(s)</b>${agentPick('oa',o.agents)}</div>
   <div class="two"><label>Début<input type="time" id="o-1" value="${esc(o.start||'')}"></label><label>Fin<input type="time" id="o-2" value="${esc(o.end||'')}"></label></div>
   <p class="m" style="margin:0;color:var(--mut)">Ces changements ne concernent que ${MOIS[M]} ${Y}.</p>
-  <div class="acts"><button class="b" data-act="occsave">Enregistrer</button><button class="ghost" data-act="occcancel">${o.cancel?'Rétablir l’intervention':'Annuler ce jour-là'}</button>${o.mod?'<button class="ghost" data-act="occreset">Revenir au prévu</button>':''}<span class="sp"></span><button class="ghost" data-act="close">Fermer</button></div></div>`)}
+  <div class="acts"><button class="b" data-act="occsave">Enregistrer</button><button class="ghost" data-act="occcancel">${o.cancel?'Rétablir l’intervention':'Supprimer cette intervention'}</button>${o.mod?'<button class="ghost" data-act="occreset">Revenir au prévu</button>':''}<span class="sp"></span><button class="ghost" data-act="close">Fermer</button></div></div>`)}
 function openExtra(o){const x=o||{id:uid(),agents:[fAgent||cfg.agents[0]?.id].filter(Boolean),site:cfg.sites[0]?.id,type:cfg.types[0]?.id,date:TODAY.slice(0,7)===ymk(Y,M)?TODAY:mMin(),start:'',end:'',note:''};
   modal(`<h2>${o?'Intervention ponctuelle':'Nouvelle intervention ponctuelle'}</h2><div class="fm" data-x="${esc(x.id)}">
   <div><b style="font-size:15px">Agent(s)</b>${agentPick('xa',agsOf(x))}</div><label>Site<select id="x-s">${opts('sites',x.site)}</select></label>
@@ -335,7 +335,7 @@ document.addEventListener('click',e=>{if(!e.target.closest('#ftd')){ftOpen=false
   if(readOnly&&a!=='close')return toast('Lecture seule : vous ne pouvez pas modifier.');
   if(a==='occsave'||a==='occcancel'||a==='occreset'){const k=fm.dataset.k,o=occs().find(x=>x.k===k),r=cfg.rules.find(x=>x.id===o.rule);const cur=month.ov[k]||{};
     if(a==='occreset')delete month.ov[k];
-    else if(a==='occcancel'){month.ov[k]={...cur,cancel:!cur.cancel}}
+    else if(a==='occcancel'){month.ov[k]={...cur,cancel:!cur.cancel};toast(cur.cancel?'Intervention rétablie.':'Intervention supprimée pour ce mois. Vous pouvez la rétablir en bas du calendrier.')}
     else{const n={};if(cur.cancel)n.cancel=true;const d=v('o-d');if(d&&d!==o.orig)n.date=d;{const g=picked('oa');if(!g.length)return toast('Choisissez au moins un agent.');if(!sameSet(g,agsOf(r)))n.agents=g}if(v('o-1')!==(r.t1||''))n.start=v('o-1');if(v('o-2')!==(r.t2||''))n.end=v('o-2');
       if(Object.keys(n).length)month.ov[k]=n;else delete month.ov[k]}
     close();return saveMonth()}
